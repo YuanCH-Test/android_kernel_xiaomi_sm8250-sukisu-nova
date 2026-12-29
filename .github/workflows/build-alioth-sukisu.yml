@@ -77,6 +77,8 @@ jobs:
       - name: Verify checksums
         run: |
           cd release
+          if [ -d out-alioth-sukisu ]; then cd out-alioth-sukisu; fi
+          ls -l
           sha256sum -c SHA256SUMS.release
       - name: Publish release
         env:
@@ -84,9 +86,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: alioth-sukisu-nova-${{ github.run_number }}
         run: |
+          ROOT=release
+          if [ -d release/out-alioth-sukisu ]; then ROOT=release/out-alioth-sukisu; fi
           gh release create "$TAG" \
-            release/Astrology-alioth-sukisu-nova-susfs-kpm-AK3.zip \
-            release/SHA256SUMS.release \
+            "$ROOT/Astrology-alioth-sukisu-nova-susfs-kpm-AK3.zip" \
+            "$ROOT/SHA256SUMS.release" \
             --target "$GITHUB_SHA" \
             --title "alioth 4.19.325 | SukiSU-Nova + SUSFS 2.4.0 + KPM" \
             --notes "Redmi K40 (alioth), Astrology 20261220 base, SukiSU Nova 35000, SUSFS v2.4.0, KernelPatch 0.14.0 (KPM ABI v2). Flash the AK3 zip in a custom recovery. Keep a boot backup." \
