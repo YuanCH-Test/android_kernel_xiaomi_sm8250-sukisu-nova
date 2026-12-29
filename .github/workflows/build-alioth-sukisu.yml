@@ -1,0 +1,93 @@
+name: Build alioth SukiSU Nova + SUSFS + KPM
+on:
+  workflow_dispatch:
+    inputs:
+      superkey:
+        description: KernelPatch superkey (1-63 chars, keep a record of it)
+        required: false
+        default: AliothKp2026
+      jobs:
+        description: Parallel build jobs
+        required: false
+        default: '4'
+permissions:
+  contents: write
+concurrency:
+  group: build-alioth-sukisu-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      SUPERKEY: ${{ inputs.superkey }}
+      JOBS: ${{ inputs.jobs }}
+      OUT: ${{ github.workspace }}/out-alioth-sukisu
+      WORK: ${{ runner.temp }}/alioth-work
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/node || true
+          df -h /
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          submodules: false
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential git make bison flex m4 bc perl python3 openssl rsync \
+            libssl-dev libelf-dev libncurses-dev cpio zip unzip gzip xz-utils lz4 zstd \
+            file device-tree-compiler gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi zlib1g-dev ca-certificates
+      - name: Build kernel, KernelPatch and AK3
+        run: |
+          bash scripts/astrology/build-alioth-sukisu.sh 2>&1 | tee build-alioth-sukisu.log
+      - name: Upload build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alioth-sukisu-nova-${{ github.run_number }}
+          path: |
+            out-alioth-sukisu/Image
+            out-alioth-sukisu/Image-kp
+            out-alioth-sukisu/*.zip
+            out-alioth-sukisu/SHA256SUMS
+            out-alioth-sukisu/SHA256SUMS.release
+            out-alioth-sukisu/build.config
+            out-alioth-sukisu/kernelpatch-info.txt
+            build-alioth-sukisu.log
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Show failure evidence
+        if: failure()
+        run: |
+          tail -n 200 build-alioth-sukisu.log 2>/dev/null || true
+          grep -n -E 'error:|Error [0-9]+|undefined reference' out-alioth-sukisu/build.log 2>/dev/null | tail -n 80 || true
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: alioth-sukisu-nova-${{ github.run_number }}
+          path: release
+      - name: Verify checksums
+        run: |
+          cd release
+          sha256sum -c SHA256SUMS.release
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: alioth-sukisu-nova-${{ github.run_number }}
+        run: |
+          gh release create "$TAG" \
+            release/Astrology-alioth-sukisu-nova-susfs-kpm-AK3.zip \
+            release/SHA256SUMS.release \
+            --target "$GITHUB_SHA" \
+            --title "alioth 4.19.325 | SukiSU-Nova + SUSFS 2.4.0 + KPM" \
+            --notes "Redmi K40 (alioth), Astrology 20261220 base, SukiSU Nova 35000, SUSFS v2.4.0, KernelPatch 0.14.0 (KPM ABI v2). Flash the AK3 zip in a custom recovery. Keep a boot backup." \
+            --prerelease
