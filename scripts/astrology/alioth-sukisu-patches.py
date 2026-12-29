@@ -140,4 +140,65 @@ sub(KSU / 'selinux' / 'selinux.c',
 \t\treturn 0;
 \t}''')
 
+
+
+# 7. alioth's SUSFS 2.4 port has no selinuxfs status/context/access spoof
+#    hooks, so use SukiSU's own arm64 branch-patch implementation instead of
+#    the SUSFS-only fake-status shortcut.
+sub(KSU / 'feature' / 'selinux_hide.c',
+    """page_ok:
+#if defined(KSU_HAS_ARM64_SELINUX_HIDE)
+#ifdef CONFIG_KSU_SUSFS
+	// the kernel patch serves fake_status itself, no fops hijack needed
+	initialize_fake_status();
+	if (fake_status) {
+		if (ksu_fake_status_init_pending())
+			ksu_fake_status_init_stop();
+		if (ksu_selinux_hide_enabled)
+			ksu_selinux_hide_running = true;
+	} else {
+		pr_warn("selinux_hide: fake status not ready, SUSFS status spoof disabled\\n");
+	}
+#else
+	init_arm64_selinux_hide();
+#endif
+#else
+	ksu_init_hook_sel_handle_status_ops_open();
+	ksu_init_hook_transaction_ops_write();
+#endif""",
+    """page_ok:
+#if defined(KSU_HAS_ARM64_SELINUX_HIDE)
+	/* alioth: SUSFS 2.4 does not provide the selinuxfs status/context/
+	 * access hooks, so always use the arm64 branch-patch implementation. */
+	init_arm64_selinux_hide();
+#else
+	ksu_init_hook_sel_handle_status_ops_open();
+	ksu_init_hook_transaction_ops_write();
+#endif""")
+
+# 8. Also filter the policy type names that third-party modules inject into
+#    the live policy (LSPosed, adbroot helpers, etc.).
+sub(KSU / 'feature' / 'selinux_hide.h',
+    """		offset = offset + src_sz + tgt_sz;
+	}
+} // scope--
+	return false;
+}""",
+    """		offset = offset + src_sz + tgt_sz;
+	}
+} // scope--
+
+	static const char * const extra_types[] = {
+		":ksu:", ":ksu_file:", ":lsposed:", ":lsposed_file:",
+		":adbroot:", ":magisk:", ":apatch:",
+	};
+	size_t i;
+
+	for (i = 0; i < ARRAY_SIZE(extra_types); i++)
+		if (strnstr(str, extra_types[i], limit))
+			return true;
+
+	return false;
+}""")
+
 print('all SukiSU source patches applied')
