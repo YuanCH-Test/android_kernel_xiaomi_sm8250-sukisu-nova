@@ -115,12 +115,12 @@ msg "build Image (-j$jobs, ThinLTO + CFI)"
 mkdir -p "$out/arch/arm64/boot/dts"
 set -o pipefail
 make -j"$jobs" "${make_args[@]}" Image 2>&1 | tee "$out/build.log"
-set +o pipefail
 
 release=$(cat "$out/include/config/kernel.release")
 [[ $release == 4.19.325-cip136-st20-Astrology ]] || die "unexpected kernel release: $release"
 msg "verify Image"
 python3 "$src/scripts/astrology/check-alioth-sukisu-image.py" "$out/arch/arm64/boot/Image" "$out/.config"
+cp -f "$out/arch/arm64/boot/Image" "$out/Image"
 cp -f "$out/.config" "$out/build.config"
 
 msg "prepare KernelPatch 0.14.0 (SukiSU fork)"
@@ -181,6 +181,10 @@ rm -f "$out/Astrology-alioth-sukisu-nova-susfs-kpm-AK3.zip"
 (cd "$work/ak3" && zip -q -r -y "$out/Astrology-alioth-sukisu-nova-susfs-kpm-AK3.zip" . -x '.*')
 
 msg "checksums"
+ak3="$out/Astrology-alioth-sukisu-nova-susfs-kpm-AK3.zip"
+for f in "$out/Image" "$out/Image-kp" "$ak3" "$out/build.config" "$out/kernelpatch-info.txt"; do
+	[[ -s $f ]] || die "missing output: $f"
+done
 (
 	cd "$out"
 	sha256sum Image Image-kp Astrology-alioth-sukisu-nova-susfs-kpm-AK3.zip build.config kernelpatch-info.txt > SHA256SUMS
