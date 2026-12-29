@@ -23,7 +23,7 @@ jobs:
       SUPERKEY: ${{ inputs.superkey }}
       JOBS: ${{ inputs.jobs }}
       OUT: ${{ github.workspace }}/out-alioth-sukisu
-      WORK: ${{ runner.temp }}/alioth-work
+      WORK: ${{ github.workspace }}/../work-alioth-sukisu
     steps:
       - name: Free disk space
         run: |
