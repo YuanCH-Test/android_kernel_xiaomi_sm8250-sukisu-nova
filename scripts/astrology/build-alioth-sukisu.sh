@@ -103,10 +103,10 @@ make "${make_args[@]}" olddefconfig
 
 for opt in MACH_XIAOMI_ALIOTH KSU KSU_SUSFS KSU_SUSFS_INLINE_HOOK KPM \
 	KSU_HEURISTIC_IN_TREE_BUILD KSU_LSM_SECURITY_HOOKS KALLSYMS KALLSYMS_ALL \
-	THINLTO LTO_CLANG CFI_CLANG SECURITY_SELINUX STACKPROTECTOR_STRONG; do
+	THINLTO LTO_CLANG CFI_CLANG SECURITY_SELINUX STACKPROTECTOR_STRONG \
+	KSU_SUSFS_PRIORITY_UID_FILTER; do
 	grep -Fxq "CONFIG_$opt=y" "$out/.config" || die "missing CONFIG_$opt=y"
 done
-grep -Fxq '# CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER is not set' "$out/.config" || die "priority uid filter still enabled"
 grep -Fxq '# CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS is not set' "$out/.config" || die "ksu symbol hiding still enabled"
 grep -Fxq 'CONFIG_LOCALVERSION="-Astrology"' "$out/.config" || die "unexpected LOCALVERSION"
 grep -Fxq 'CONFIG_FRAME_WARN=4096' "$out/.config" || die "unexpected FRAME_WARN"

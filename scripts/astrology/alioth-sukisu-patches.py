@@ -201,4 +201,21 @@ sub(KSU / 'feature' / 'selinux_hide.h',
 	return false;
 }""")
 
+
+
+# 9. Also hide the stock/Module-provided adbroot policy types (adbroot,
+#    adbroot_exec, adbroot_service, adbroot_data_file) from app policy
+#    queries. The `adbroot` context is part of this ROM's odm precompiled
+#    policy, not injected by KSU, but it is still a root-related tell.
+sub(KSU / 'feature' / 'selinux_hide.h',
+    """\tstatic const char * const extra_types[] = {
+\t\t":ksu:", ":ksu_file:", ":lsposed:", ":lsposed_file:",
+\t\t":adbroot:", ":magisk:", ":apatch:",
+\t};""",
+    """\tstatic const char * const extra_types[] = {
+\t\t":ksu:", ":ksu_file:", ":lsposed:", ":lsposed_file:",
+\t\t":adbroot:", ":adbroot_exec:", ":adbroot_service:",
+\t\t":adbroot_data_file:", ":magisk:", ":apatch:",
+\t};""")
+
 print('all SukiSU source patches applied')
