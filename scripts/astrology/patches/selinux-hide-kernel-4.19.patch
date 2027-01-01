@@ -1,5 +1,5 @@
 diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
-index d93fd1a98..2cc39d33f 100644
+index d93fd1a98..59e4d6864 100644
 --- a/security/selinux/selinuxfs.c
 +++ b/security/selinux/selinuxfs.c
 @@ -32,6 +32,7 @@
@@ -10,7 +10,7 @@ index d93fd1a98..2cc39d33f 100644
  
  /* selinuxfs pseudo filesystem for exporting the security policy API.
     Based on the proc code and the fs/nfsd/nfsctl.c code. */
-@@ -43,6 +44,14 @@
+@@ -43,6 +44,15 @@
  #include "objsec.h"
  #include "conditional.h"
  
@@ -20,12 +20,13 @@ index d93fd1a98..2cc39d33f 100644
 +extern struct page *fake_status;
 +extern struct static_key_false fake_status_initialize_key;
 +extern void initialize_fake_status(void);
++extern bool ksu_selinux_hide_4_19_filter(int mode, char *buf, size_t size);
 +#endif
 +
  enum sel_inos {
  	SEL_ROOT_INO = 2,
  	SEL_LOAD,	/* load policy */
-@@ -228,8 +237,33 @@ static int sel_open_handle_status(struct inode *inode, struct file *filp)
+@@ -228,8 +238,33 @@ static int sel_open_handle_status(struct inode *inode, struct file *filp)
  
  	filp->private_data = status;
  
@@ -59,7 +60,7 @@ index d93fd1a98..2cc39d33f 100644
  
  static ssize_t sel_read_handle_status(struct file *filp, char __user *buf,
  				      size_t count, loff_t *ppos)
-@@ -266,7 +300,11 @@ static int sel_mmap_handle_status(struct file *filp,
+@@ -266,7 +301,11 @@ static int sel_mmap_handle_status(struct file *filp,
  }
  
  static const struct file_operations sel_handle_status_ops = {
@@ -71,7 +72,7 @@ index d93fd1a98..2cc39d33f 100644
  	.read		= sel_read_handle_status,
  	.mmap		= sel_mmap_handle_status,
  	.llseek		= generic_file_llseek,
-@@ -385,6 +423,10 @@ static int sel_open_policy(struct inode *inode, struct file *filp)
+@@ -385,6 +424,10 @@ static int sel_open_policy(struct inode *inode, struct file *filp)
  	struct policy_load_memory *plm = NULL;
  	int rc;
  
@@ -82,7 +83,7 @@ index d93fd1a98..2cc39d33f 100644
  	BUG_ON(filp->private_data);
  
  	mutex_lock(&fsi->mutex);
-@@ -608,6 +650,10 @@ static ssize_t sel_write_context(struct file *file, char *buf, size_t size)
+@@ -608,6 +651,10 @@ static ssize_t sel_write_context(struct file *file, char *buf, size_t size)
  	u32 sid, len;
  	ssize_t length;
  
@@ -93,7 +94,50 @@ index d93fd1a98..2cc39d33f 100644
  	length = avc_has_perm(&selinux_state,
  			      current_sid(), SECINITSID_SECURITY,
  			      SECCLASS_SECURITY, SECURITY__CHECK_CONTEXT, NULL);
-@@ -830,6 +876,10 @@ static ssize_t sel_write_access(struct file *file, char *buf, size_t size)
+@@ -799,7 +846,42 @@ static ssize_t selinux_transaction_write(struct file *file, const char __user *b
+ 	if (IS_ERR(data))
+ 		return PTR_ERR(data);
+ 
++#ifdef CONFIG_KSU_SELINUX_HIDE_4_19
++	/*
++	 * Rewrite hidden type/rule tokens before the stock handler parses the
++	 * buffer, so it fails with its own -EINVAL like an unknown context.
++	 * /context and /access are also polled through raw selinuxfs by app
++	 * zygote, where the KSU hidden types (adbroot, lsposed, ksu...) would
++	 * otherwise show up in the policy decision.
++	 */
++	if (ino == SEL_CONTEXT)
++		ksu_selinux_hide_4_19_filter(1, data, size);
++	else if (ino == SEL_ACCESS)
++		ksu_selinux_hide_4_19_filter(2, data, size);
++	else if (ino == SEL_CREATE || ino == SEL_RELABEL ||
++		 ino == SEL_USER || ino == SEL_MEMBER)
++		ksu_selinux_hide_4_19_filter(3, data, size);
++#endif
++
+ 	rv = write_op[ino](file, data, size);
++#ifdef CONFIG_KSU_SELINUX_HIDE_4_19
++	/*
++	 * Keep the access query epoch at the initial value for app queries so
++	 * it matches the fake status page counters (upstream "DirtySepolicy"
++	 * comparison); non-hidden queries would otherwise expose the updated
++	 * latest_granting after KSU's policy reload.
++	 */
++	if (rv > 0 && ino == SEL_ACCESS && current_uid().val >= 10000 &&
++	    READ_ONCE(ksu_selinux_hide_running)) {
++		unsigned int allowed, ff, auditallow, auditdeny, seqno, flags;
++
++		if (sscanf(data, "%x %x %x %x %u %x", &allowed, &ff,
++			   &auditallow, &auditdeny, &seqno, &flags) == 6)
++			rv = scnprintf(data, SIMPLE_TRANSACTION_LIMIT,
++				       "%x %x %x %x %u %x", allowed, ff,
++				       auditallow, auditdeny, 1, flags);
++	}
++#endif
+ 	if (rv > 0) {
+ 		simple_transaction_set(file, rv);
+ 		rv = size;
+@@ -830,6 +912,10 @@ static ssize_t sel_write_access(struct file *file, char *buf, size_t size)
  	struct av_decision avd;
  	ssize_t length;
  

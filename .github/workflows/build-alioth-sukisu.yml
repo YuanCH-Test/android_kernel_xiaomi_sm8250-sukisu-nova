@@ -89,9 +89,9 @@ jobs:
           ROOT=release
           if [ -d release/out-alioth-sukisu ]; then ROOT=release/out-alioth-sukisu; fi
           gh release create "$TAG" \
-            "$ROOT/Astrology-alioth-sukisu-nova-susfs-kpm-v7.1-AK3.zip" \
+            "$ROOT/Astrology-alioth-sukisu-nova-susfs-kpm-v7.2-AK3.zip" \
             "$ROOT/SHA256SUMS.release" \
             --target "$GITHUB_SHA" \
-            --title "alioth 4.19.325 | SukiSU Nova 3.0.1 (UAPI 7) v7.1 + #4128 + SUSFS 2.4.0 + KPM" \
-            --notes "Redmi K40 (alioth), Astrology base, SukiSU Nova 3.0.1 builtin (UAPI 7, kernel 35203), SUSFS v2.4.0, KernelPatch 0.14.0 (KPM ABI v2), CONFIG_KSU_SELINUX_HIDE_4_19, 4.19 selinux_hide list init and upstream #4128 status lock ordering. v7.1 supersedes the v7 build. Requires SukiSU Nova 3.0.1 manager (versionCode 35203). Flash the AK3 zip in a custom recovery, keep a boot backup, and enable selinux_hide in the manager after first boot if needed." \
+            --title "alioth 4.19.325 | SukiSU Nova 3.0.1 (UAPI 7) v7.2 + #4128 + SUSFS 2.4.0 + KPM" \
+            --notes "Redmi K40 (alioth), Astrology base, SukiSU Nova 3.0.1 builtin (UAPI 7, kernel 35203), SUSFS v2.4.0, KernelPatch 0.14.0 (KPM ABI v2), CONFIG_KSU_SELINUX_HIDE_4_19, 4.19 selinux_hide list init, upstream #4128 status lock ordering, 4.19 selinuxfs query filtering (adbroot/ksu/lsposed types) and hidden module_param dir (no /sys/module/kernelsu). v7.2 supersedes v7.1. Requires SukiSU Nova 3.0.1 manager (versionCode 35203). Flash the AK3 zip in a custom recovery, keep a boot backup, and enable selinux_hide in the manager after first boot if needed." \
             --prerelease

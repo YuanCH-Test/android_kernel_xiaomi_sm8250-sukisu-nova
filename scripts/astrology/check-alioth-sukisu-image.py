@@ -54,8 +54,9 @@ def main():
     check(b'Linux version 4.19.325-cip136-st20-Astrology ' in image, 'release string mismatch')
     check(b'r596125' in image and b'clang version 22.0.2' in image, 'toolchain mismatch')
     check(b'v2.4.0' in image, 'SUSFS v2.4.0 marker missing')
-    check(b'v3.0.1-alioth-v7.1' in image, 'SukiSU Nova 3.0.1 marker missing')
+    check(b'v3.0.1-alioth-v7.2' in image, 'SukiSU Nova 3.0.1 marker missing')
     check(b'status lock ordering backport (#4128)' in image, '#4128 status lock marker missing')
+    check(b'selinux_hide: 4.19 query filter active' in image, '4.19 query filter marker missing')
     check(b'extension/kpm' in image, 'KPM code marker missing (CONFIG_KPM not compiled in)')
     check(b'__arm64_sys_truncate' in image, 'KPM bridge syscall name missing')
 
