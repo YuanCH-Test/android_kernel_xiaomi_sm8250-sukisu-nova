@@ -16,8 +16,9 @@ superkey=${SUPERKEY:-AliothKp2026}
 jobs=${JOBS:-4}
 tc=${TC:-"$work/clang-r596125"}
 
-SUKISU_URL=https://raw.githubusercontent.com/CWIFISB/picasso-4.19-nova-susfs/aa4cbd489942f4bef48afa9a0216c6c2e690e054/prebuilt/sukisu-nova-kernel-src.tar.gz
-SUKISU_SHA=cab317bb5c3ede5c7ff655c02b654964bfa25337448e00755e8c8ce00e8cd080
+SUKISU_URL=https://git.nya.shirkneko.top:20003/ShirkNeko/SukiSU/archive/c776d8abddc2e67a4cfed5f2b6acff0f6869ada1.tar.gz
+SUKISU_SHA=812ca7aa9c18d211a081d9cede505249456d2ad25f4e8495da9a094dcbb11b13
+SUKISU_SIZE=257490
 CLANG_URL=https://github.com/bachnxuan/aosp_clang_mirror/releases/download/clang-r596125-15071444/clang-r596125.tar.gz
 CLANG_SHA=f8019028220eedf61f4bafd62452cdad4624a8b9e954e2470e6b59fa417a457c
 CLANG_SIZE=1090971911
@@ -72,16 +73,27 @@ compiler=$(clang --version)
 [[ $compiler == *r596125* && $compiler == *'22.0.2'* ]] || die "unexpected clang: $compiler"
 printf '%s\n' "$compiler"
 
-msg "install SukiSU Nova kernel source"
-fetch "$SUKISU_URL" "$work/sukisu.tar.gz" "$SUKISU_SHA"
+msg "install SukiSU Nova 3.0.1 (UAPI 7) kernel source"
+fetch "$SUKISU_URL" "$work/sukisu.tar.gz" "$SUKISU_SHA" "$SUKISU_SIZE"
 rm -rf "$src/KernelSU"
 mkdir -p "$src/KernelSU"
 tar -xzf "$work/sukisu.tar.gz" -C "$src/KernelSU" --strip-components=1
-[[ -f $src/KernelSU/kernel/Makefile && -f $src/KernelSU/kernel/Kconfig ]] || die "bad SukiSU archive layout"
+[[ -f $src/KernelSU/kernel/Makefile && -f $src/KernelSU/kernel/Kconfig && -f $src/KernelSU/kernel/kbuild-config/version.mk ]] || die "bad SukiSU archive layout"
 [[ -L $src/drivers/kernelsu ]] || ln -sfn ../KernelSU/kernel "$src/drivers/kernelsu"
 [[ $(readlink -f "$src/drivers/kernelsu") == "$src/KernelSU/kernel" ]] || die "drivers/kernelsu symlink is wrong"
 
 msg "apply SukiSU 4.19 / alioth source patches"
+apply_patch() {
+	local patch=$1
+	shift
+	git -C "$src" apply --check "$@" "$src/scripts/astrology/patches/$patch"
+	git -C "$src" apply "$@" "$src/scripts/astrology/patches/$patch"
+	printf 'applied %s\n' "$patch"
+}
+apply_patch sukisu-builtin-4.19-compat.patch --directory=KernelSU
+apply_patch selinux-hide-sukisu-builtin-4.19.patch --directory=KernelSU
+apply_patch selinux-hide-kernel-4.19.patch
+apply_patch alioth-4.19-sys-read.patch
 python3 "$src/scripts/astrology/alioth-sukisu-patches.py" "$src"
 
 msg "configure kernel"
@@ -104,7 +116,7 @@ make "${make_args[@]}" olddefconfig
 for opt in MACH_XIAOMI_ALIOTH KSU KSU_SUSFS KSU_SUSFS_INLINE_HOOK KPM \
 	KSU_HEURISTIC_IN_TREE_BUILD KSU_LSM_SECURITY_HOOKS KALLSYMS KALLSYMS_ALL \
 	THINLTO LTO_CLANG CFI_CLANG SECURITY_SELINUX STACKPROTECTOR_STRONG \
-	KSU_SUSFS_PRIORITY_UID_FILTER; do
+	KSU_SUSFS_PRIORITY_UID_FILTER KSU_SELINUX_HIDE_4_19; do
 	grep -Fxq "CONFIG_$opt=y" "$out/.config" || die "missing CONFIG_$opt=y"
 done
 grep -Fxq '# CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS is not set' "$out/.config" || die "ksu symbol hiding still enabled"
@@ -170,25 +182,25 @@ from pathlib import Path
 p = Path(sys.argv[1])
 s = p.read_text(encoding='utf-8')
 old = 'kernel.string=Astrology TEST 20261220 | alioth | 4.19.325-cip136-st20 | BakaSU 35341 + SUSFS v2.4.0'
-new = 'kernel.string=Astrology 20261220 | alioth | 4.19.325-cip136-st20 | SukiSU-Nova 35000 + SUSFS v2.4.0 + KPM (KP 0.14.0)'
+new = 'kernel.string=Astrology 20270101 v7 | alioth | 4.19.325-cip136-st20 | SukiSU-Nova 3.0.1 (UAPI 7) + SUSFS v2.4.0 + KPM (KP 0.14.0)'
 if old not in s:
     raise SystemExit('anykernel.sh kernel.string not found')
 p.write_text(s.replace(old, new, 1), encoding='utf-8', newline='\n')
 print('kernel.string updated')
 PY
 chmod +x "$work/ak3/anykernel.sh" "$work/ak3"/tools/* "$work/ak3"/META-INF/com/google/android/update-binary
-rm -f "$out/Astrology-alioth-sukisu-nova-susfs-kpm-AK3.zip"
-(cd "$work/ak3" && zip -q -r -y "$out/Astrology-alioth-sukisu-nova-susfs-kpm-AK3.zip" . -x '.*')
+rm -f "$out/Astrology-alioth-sukisu-nova-susfs-kpm-v7-AK3.zip"
+(cd "$work/ak3" && zip -q -r -y "$out/Astrology-alioth-sukisu-nova-susfs-kpm-v7-AK3.zip" . -x '.*')
 
 msg "checksums"
-ak3="$out/Astrology-alioth-sukisu-nova-susfs-kpm-AK3.zip"
+ak3="$out/Astrology-alioth-sukisu-nova-susfs-kpm-v7-AK3.zip"
 for f in "$out/Image" "$out/Image-kp" "$ak3" "$out/build.config" "$out/kernelpatch-info.txt"; do
 	[[ -s $f ]] || die "missing output: $f"
 done
 (
 	cd "$out"
-	sha256sum Image Image-kp Astrology-alioth-sukisu-nova-susfs-kpm-AK3.zip build.config kernelpatch-info.txt > SHA256SUMS
-	sha256sum Astrology-alioth-sukisu-nova-susfs-kpm-AK3.zip > SHA256SUMS.release
+	sha256sum Image Image-kp Astrology-alioth-sukisu-nova-susfs-kpm-v7-AK3.zip build.config kernelpatch-info.txt > SHA256SUMS
+	sha256sum Astrology-alioth-sukisu-nova-susfs-kpm-v7-AK3.zip > SHA256SUMS.release
 )
 cat "$out/SHA256SUMS"
 printf '\nKernel release: %s\n' "$release"

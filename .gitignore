@@ -134,3 +134,7 @@ all.config
 
 # fetched Android config fragments
 kernel/configs/android-*.cfg
+
+# SukiSU source and kernel-tree patches used by the astrology build
+!scripts/astrology/patches/
+!scripts/astrology/patches/*.patch

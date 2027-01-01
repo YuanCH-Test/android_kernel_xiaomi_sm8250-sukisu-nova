@@ -1,0 +1,161 @@
+diff --git a/kernel/extension/dynamic_sig_fallback.c b/kernel/extension/dynamic_sig_fallback.c
+index 6c673a8b..99873c7f 100644
+--- a/kernel/extension/dynamic_sig_fallback.c
++++ b/kernel/extension/dynamic_sig_fallback.c
+@@ -56,12 +56,29 @@ struct fb_path {
+     struct list_head list;
+ };
+ 
++static bool fb_verify_dynamic(const char *apk, const char *apk_dir,
++                              struct list_head *uid_data)
++{
++    struct uid_data *np;
++    char pkg[KSU_MAX_PACKAGE_NAME] = {};
++
++    if (!ksu_manager_enabled() || get_pkg_from_apk_dir_path(pkg, apk_dir) < 0)
++        return false;
++
++    list_for_each_entry (np, uid_data, list) {
++        if (!strncmp(np->package, pkg, KSU_MAX_PACKAGE_NAME))
++            return ksu_dynamic_manager_verify_apk((char *)apk, np->package, np->uid);
++    }
++    return false;
++}
++
+ struct fb_dir_ctx {
+     struct dir_context ctx;
+     struct list_head *path_list;
+     char *parent_dir;
+     int depth;
+     bool matched;
++    struct list_head *uid_data;
+ };
+ 
+ static FILLDIR_RETURN_TYPE fb_actor(FB_ACTOR_CTX_ARG, const char *name, int namelen, loff_t off, u64 ino,
+@@ -87,7 +104,8 @@ static FILLDIR_RETURN_TYPE fb_actor(FB_ACTOR_CTX_ARG, const char *name, int name
+     }
+ 
+     if (d_type == DT_REG && namelen == 8 && !memcmp(name, "base.apk", 8)) {
+-        if (!c->matched && is_manager_apk(dirpath))
++        if (!c->matched && (is_manager_apk(dirpath) ||
++                            fb_verify_dynamic(dirpath, c->parent_dir, c->uid_data)))
+             c->matched = true;
+         return FILLDIR_ACTOR_CONTINUE;
+     }
+@@ -147,6 +165,7 @@ static bool fb_crown_by_signature(struct list_head *uid_data)
+                 .parent_dir = pos->dirpath,
+                 .depth = pos->depth,
+                 .matched = false,
++                .uid_data = uid_data,
+             };
+             struct file *file;
+ 
+diff --git a/kernel/kbuild-config/version.mk b/kernel/kbuild-config/version.mk
+index 9d0e0d7f..f1d28078 100644
+--- a/kernel/kbuild-config/version.mk
++++ b/kernel/kbuild-config/version.mk
+@@ -3,36 +3,10 @@
+ # Build identity, upstream kernel version/type and the hook mode banner.
+ # Included from kernel/Kbuild after MDIR is resolved.
+ 
+-REPO_OWNER  := shirkneko
+-REPO_NAME   := SukiSU
+-REPO_BRANCH := main
+-
+-VERSION_BASE   := 30000
+-VERSION_OFFSET := 996
+-
+-GIT_BIN  := /usr/bin/env PATH="$$PATH":/usr/bin:/usr/local/bin git
+-CURL_BIN := /usr/bin/env PATH="$$PATH":/usr/bin:/usr/local/bin curl
+-
+-KSU_SRC := $(if $(filter $(srctree),$(src)),$(src),$(srctree)/$(src))
+-KSU_SRC := $(if $(wildcard $(KSU_SRC)/../.git),$(KSU_SRC),$(MDIR))
+-
+-git_short_sha    = $(shell cd $(KSU_SRC) && $(GIT_BIN) rev-parse --short=8 HEAD 2>/dev/null)
+-# CI checks out a detached commit, where `rev-parse --abbrev-ref HEAD` reports
+-# the literal "HEAD". Fall back to the ref the runner was triggered for, then to
+-# any local/remote-tracking branch pointing at the checked-out commit.
+-git_branch       = $(if $(strip $(KSU_BUILD_REF)),$(KSU_BUILD_REF),$(shell cd $(KSU_SRC) && b=$$($(GIT_BIN) rev-parse --abbrev-ref HEAD 2>/dev/null) || b=; if [ -z "$$b" ] || [ "$$b" = HEAD ]; then b=$${GITHUB_HEAD_REF:-$${GITHUB_REF_NAME:-$${CI_COMMIT_REF_NAME:-$${BRANCH_NAME:-}}}}; fi; if [ -z "$$b" ] || [ "$$b" = HEAD ]; then b=$$($(GIT_BIN) for-each-ref --points-at HEAD --format='%(refname:short)' refs/heads refs/remotes/origin 2>/dev/null | sed 's|^origin/||' | grep -v '^HEAD$$' | head -n1); fi; printf '%s' "$${b:-unknown}"))
+-git_commit_count = $(shell cd $(KSU_SRC) && { $(GIT_BIN) rev-list --count $(REPO_BRANCH) 2>/dev/null || $(GIT_BIN) rev-list --count origin/$(REPO_BRANCH) 2>/dev/null; })
+-git_latest_tag   = $(shell cd $(KSU_SRC) && $(GIT_BIN) describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null | sed 's/^v//')
+-
+-$(shell cd $(KSU_SRC) 2>/dev/null && [ -f ../.git/shallow ] && $(GIT_BIN) fetch --unshallow 2>/dev/null)
+-
+-RELEASE_API_BASE := https://git.nya.shirkneko.top:20003/api/v1/repos/$(REPO_OWNER)/$(REPO_NAME)
+-KSU_RELEASE_VER  := $(shell $(CURL_BIN) -s "$(RELEASE_API_BASE)/releases/latest" 2>/dev/null | grep -o '"tag_name":"[^"]*"' | head -1 | cut -d'"' -f4 | sed 's/^v//')
+-RELEASE_COMMITS  := $(shell $(CURL_BIN) -s -D - -o /dev/null "$(RELEASE_API_BASE)/commits?sha=$(REPO_BRANCH)&limit=1" 2>/dev/null | tr -d '\r' | sed -n 's/^[Xx]-[Tt]otal-[Cc]ount:[[:space:]]*\([0-9]*\).*/\1/p')
+-LOCAL_COUNT     := $(if $(RELEASE_COMMITS),$(RELEASE_COMMITS),$(git_commit_count))
+-KSU_VERSION     := $(if $(LOCAL_COUNT),$(shell expr $(VERSION_BASE) + $(LOCAL_COUNT) + $(VERSION_OFFSET)),$(VERSION_BASE))
+-VERSION_TAG     := $(or $(KSU_RELEASE_VER),$(git_latest_tag),3.0.0)
+-KSU_VERSION_FULL := $(if $(call git_short_sha),v$(VERSION_TAG)-$(call git_short_sha)@$(call git_branch),v$(VERSION_TAG)-$(REPO_NAME)-unknown@unknown)
++REPO_NAME := SukiSU
++KSU_VERSION ?= 35204
++KSU_SOURCE_SHA := $(shell git -C "$(MDIR)" rev-parse --short=8 HEAD)
++KSU_VERSION_FULL := v3.0.1-$(KSU_SOURCE_SHA)@builtin
+ $(info -- $(REPO_NAME) version: $(KSU_VERSION) [$(KSU_VERSION_FULL)])
+ 
+ CFLAGS_core/init.o += -DKSU_VERSION=$(KSU_VERSION)
+diff --git a/kernel/runtime/ksud.h b/kernel/runtime/ksud.h
+index 5c584448..e383fb6b 100644
+--- a/kernel/runtime/ksud.h
++++ b/kernel/runtime/ksud.h
+@@ -8,7 +8,7 @@ void ksu_ksud_exit();
+ 
+ static void ksu_stop_input_hook_runtime();
+ 
+-static bool ksu_vfs_read_hook __read_mostly;
++extern bool ksu_vfs_read_hook __read_mostly;
+ static bool ksu_input_hook __read_mostly;
+ 
+ #ifdef CONFIG_KSU_SUSFS
+diff --git a/kernel/runtime/ksud_integration.c b/kernel/runtime/ksud_integration.c
+index d5dfdbde..30605eb9 100644
+--- a/kernel/runtime/ksud_integration.c
++++ b/kernel/runtime/ksud_integration.c
+@@ -23,7 +23,7 @@ static const char KERNEL_SU_RC[] =
+ 
+ static void stop_init_rc_hook();
+ 
+-static bool ksu_vfs_read_hook __read_mostly = true;
++bool ksu_vfs_read_hook __read_mostly = true;
+ static bool ksu_input_hook __read_mostly = true;
+ 
+ #ifdef KSU_CAN_USE_JUMP_LABEL
+@@ -364,6 +364,9 @@ static noinline void ksu_install_rc_hook(struct file *file)
+ 	pr_info("%s: init.rc second stage, fp: 0x%lx \n", __func__, (uintptr_t)file);
+ 	apply_kernelsu_rules();
+ 	cache_sid();
++#ifdef CONFIG_KSU_SELINUX_HIDE_4_19
++	ksu_selinux_hide_handle_second_stage();
++#endif
+ 	setup_ksu_cred();
+ 	ksu_grab_init_session_keyring();
+ 	ksu_feature_apply_forced();
+@@ -396,6 +399,15 @@ static noinline void ksu_install_rc_hook(struct file *file)
+ 	return;
+ }
+ 
++/* Linux 4.19 manual vfs_read hook already has a referenced file. */
++int ksu_handle_vfs_read(struct file **file, char __user **buf,
++		       size_t *count, loff_t **pos)
++{
++	if (ksu_init_rc_hook_active())
++		ksu_install_rc_hook(*file);
++	return 0;
++}
++
+ // for sys_read kp / syscall table
+ static noinline void ksu_handle_sys_read_fd(unsigned int fd)
+ {
+diff --git a/kernel/feature/sucompat.c b/kernel/feature/sucompat.c
+--- a/kernel/feature/sucompat.c
++++ b/kernel/feature/sucompat.c
+@@ -80,7 +80,7 @@ static int ksu_handle_execveat_init(struct filename *filename, struct user_arg_ptr *argv_user,
+ 	if (current->pid == 1)
+ 		return -EINVAL;
+ 
+-	if (!is_init(get_current_cred()))
++	if (!is_init(current_cred()))
+ 		return -EINVAL;
+ 
+ 	if (unlikely(!strcmp(filename->name, KSUD_PATH))) {

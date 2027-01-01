@@ -22,6 +22,7 @@ REQUIRED = (
     'KPM',
     'KSU_HEURISTIC_IN_TREE_BUILD',
     'KSU_LSM_SECURITY_HOOKS',
+    'KSU_SELINUX_HIDE_4_19',
     'KALLSYMS',
     'KALLSYMS_ALL',
     'THINLTO',
@@ -53,6 +54,7 @@ def main():
     check(b'Linux version 4.19.325-cip136-st20-Astrology ' in image, 'release string mismatch')
     check(b'r596125' in image and b'clang version 22.0.2' in image, 'toolchain mismatch')
     check(b'v2.4.0' in image, 'SUSFS v2.4.0 marker missing')
+    check(b'v3.0.1-alioth-v7' in image, 'SukiSU Nova 3.0.1 marker missing')
     check(b'extension/kpm' in image, 'KPM code marker missing (CONFIG_KPM not compiled in)')
     check(b'__arm64_sys_truncate' in image, 'KPM bridge syscall name missing')
 
