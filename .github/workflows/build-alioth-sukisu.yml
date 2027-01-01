@@ -89,9 +89,9 @@ jobs:
           ROOT=release
           if [ -d release/out-alioth-sukisu ]; then ROOT=release/out-alioth-sukisu; fi
           gh release create "$TAG" \
-            "$ROOT/Astrology-alioth-sukisu-nova-susfs-kpm-AK3.zip" \
+            "$ROOT/Astrology-alioth-sukisu-nova-susfs-kpm-sel1-AK3.zip" \
             "$ROOT/SHA256SUMS.release" \
             --target "$GITHUB_SHA" \
-            --title "alioth 4.19.325 | SukiSU-Nova + SUSFS 2.4.0 + KPM" \
-            --notes "Redmi K40 (alioth), Astrology 20261220 base, SukiSU Nova 35000, SUSFS v2.4.0, KernelPatch 0.14.0 (KPM ABI v2). Flash the AK3 zip in a custom recovery. Keep a boot backup." \
+            --title "alioth TEST sel1 | SukiSU-Nova selinux status lock backport" \
+            --notes "TEST BUILD sel1: Redmi K40 (alioth), Astrology 20261220 base, SukiSU Nova 35000 (UAPI 6) + test backport of upstream #4128 SELinux status locking. SUSFS v2.4.0, KernelPatch 0.14.0 (KPM ABI v2). Flash the AK3 zip in a custom recovery. Keep a boot backup." \
             --prerelease

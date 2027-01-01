@@ -63,7 +63,7 @@ KSU_VERSION_FULL := $(if $(call git_short_sha),v$(VERSION_TAG)-$(call git_short_
     '''# alioth: deterministic version, no git history or network access needed.
 # 35000 matches the official SukiSU Nova v3.0.0 manager (versionCode 35000).
 KSU_VERSION := 35000
-KSU_VERSION_FULL := v3.0.0-alioth''')
+KSU_VERSION_FULL := v3.0.0-alioth-sel1''')
 
 # 4. KPM build log no longer claims Linux 5.10+ is required.
 sub(KSU / 'Makefile',
@@ -217,5 +217,15 @@ sub(KSU / 'feature' / 'selinux_hide.h',
 \t\t":adbroot:", ":adbroot_exec:", ":adbroot_service:",
 \t\t":adbroot_data_file:", ":magisk:", ":apatch:",
 \t};""")
+
+
+# 10. Test backport of upstream #4128 ("Restore locking when opening SELinux
+#     status file"): the 4.19 status hook is a branch patch on
+#     selinux_kernel_status_page() called from sel_open_handle_status(). Call
+#     the original first so status_lock is taken and the real status page is
+#     initialised before serving the fake page.
+sub(KSU / 'feature' / 'selinux_hide_arm64.c',
+    '#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 4, 0) && defined(KSU_COMPAT_HAS_SELINUX_STATE)\n__attribute__((used)) struct page *sh_selinux_kernel_status_page(struct selinux_state *state)\n#else\n__attribute__((used)) struct page *sh_selinux_kernel_status_page(void)\n#endif\n{\n\tif (unlikely(!ksu_selinux_hide_enabled))\n\t\tgoto orig_page;\n\n\tif (!ksu_is_seccomp_enabled())\n\t\tgoto orig_page;\n\n\tif (current_uid().val < 10000)\n\t\tgoto orig_page;\n\n\tassume(!!ksu_fake_status_page);\n\tif (unlikely(!ksu_fake_status_page))\n\t\tgoto orig_page;\n\n\tpr_info("selinux_hide: selinux_kernel_status_page: served fake_page\\n");\n\treturn ksu_fake_status_page;\n\norig_page:\n#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 4, 0) && defined(KSU_COMPAT_HAS_SELINUX_STATE)\n\treturn selinux_kernel_status_page(&selinux_state);\n#else\n\treturn selinux_kernel_status_page();\n#endif\n}',
+    '#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 4, 0) && defined(KSU_COMPAT_HAS_SELINUX_STATE)\n__attribute__((used)) struct page *sh_selinux_kernel_status_page(struct selinux_state *state)\n#else\n__attribute__((used)) struct page *sh_selinux_kernel_status_page(void)\n#endif\n{\n\tstruct page *real_page;\n\n#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 4, 0) && defined(KSU_COMPAT_HAS_SELINUX_STATE)\n\treal_page = selinux_kernel_status_page(&selinux_state);\n#else\n\treal_page = selinux_kernel_status_page();\n#endif\n\t/* Always call the original first (upstream #4128): that takes\n\t * status_lock and initialises the real status page before we may\n\t * substitute the fake one. */\n\tpr_info_once("selinux_hide: selinux status lock backport (test sel1)\\n");\n\tif (unlikely(!real_page))\n\t\treturn NULL;\n\n\tif (unlikely(!ksu_selinux_hide_enabled))\n\t\treturn real_page;\n\n\tif (!ksu_is_seccomp_enabled())\n\t\treturn real_page;\n\n\tif (current_uid().val < 10000)\n\t\treturn real_page;\n\n\tassume(!!ksu_fake_status_page);\n\tif (unlikely(!ksu_fake_status_page))\n\t\treturn real_page;\n\n\tpr_info("selinux_hide: selinux_kernel_status_page: served fake_page\\n");\n\treturn ksu_fake_status_page;\n}')
 
 print('all SukiSU source patches applied')

@@ -55,6 +55,8 @@ def main():
     check(b'v2.4.0' in image, 'SUSFS v2.4.0 marker missing')
     check(b'extension/kpm' in image, 'KPM code marker missing (CONFIG_KPM not compiled in)')
     check(b'__arm64_sys_truncate' in image, 'KPM bridge syscall name missing')
+    check(b'v3.0.0-alioth-sel1' in image, 'sel1 version marker missing')
+    check(b'selinux status lock backport' in image, 'SELinux status lock test backport marker missing')
 
     mark = b'IKCFG_ST\x1f\x8b\x08'
     i = image.find(mark)
