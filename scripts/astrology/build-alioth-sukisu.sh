@@ -182,25 +182,25 @@ from pathlib import Path
 p = Path(sys.argv[1])
 s = p.read_text(encoding='utf-8')
 old = 'kernel.string=Astrology TEST 20261220 | alioth | 4.19.325-cip136-st20 | BakaSU 35341 + SUSFS v2.4.0'
-new = 'kernel.string=Astrology 20270101 v7 | alioth | 4.19.325-cip136-st20 | SukiSU-Nova 3.0.1 (UAPI 7) + SUSFS v2.4.0 + KPM (KP 0.14.0)'
+new = 'kernel.string=Astrology 20270101 v7.1 | alioth | 4.19.325-cip136-st20 | SukiSU-Nova 3.0.1 (UAPI 7) #4128 + SUSFS v2.4.0 + KPM (KP 0.14.0)'
 if old not in s:
     raise SystemExit('anykernel.sh kernel.string not found')
 p.write_text(s.replace(old, new, 1), encoding='utf-8', newline='\n')
 print('kernel.string updated')
 PY
 chmod +x "$work/ak3/anykernel.sh" "$work/ak3"/tools/* "$work/ak3"/META-INF/com/google/android/update-binary
-rm -f "$out/Astrology-alioth-sukisu-nova-susfs-kpm-v7-AK3.zip"
-(cd "$work/ak3" && zip -q -r -y "$out/Astrology-alioth-sukisu-nova-susfs-kpm-v7-AK3.zip" . -x '.*')
+rm -f "$out/Astrology-alioth-sukisu-nova-susfs-kpm-v7.1-AK3.zip"
+(cd "$work/ak3" && zip -q -r -y "$out/Astrology-alioth-sukisu-nova-susfs-kpm-v7.1-AK3.zip" . -x '.*')
 
 msg "checksums"
-ak3="$out/Astrology-alioth-sukisu-nova-susfs-kpm-v7-AK3.zip"
+ak3="$out/Astrology-alioth-sukisu-nova-susfs-kpm-v7.1-AK3.zip"
 for f in "$out/Image" "$out/Image-kp" "$ak3" "$out/build.config" "$out/kernelpatch-info.txt"; do
 	[[ -s $f ]] || die "missing output: $f"
 done
 (
 	cd "$out"
-	sha256sum Image Image-kp Astrology-alioth-sukisu-nova-susfs-kpm-v7-AK3.zip build.config kernelpatch-info.txt > SHA256SUMS
-	sha256sum Astrology-alioth-sukisu-nova-susfs-kpm-v7-AK3.zip > SHA256SUMS.release
+	sha256sum Image Image-kp Astrology-alioth-sukisu-nova-susfs-kpm-v7.1-AK3.zip build.config kernelpatch-info.txt > SHA256SUMS
+	sha256sum Astrology-alioth-sukisu-nova-susfs-kpm-v7.1-AK3.zip > SHA256SUMS.release
 )
 cat "$out/SHA256SUMS"
 printf '\nKernel release: %s\n' "$release"

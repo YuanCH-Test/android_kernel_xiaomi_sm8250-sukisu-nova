@@ -1,14 +1,16 @@
 diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
+index d93fd1a98..2cc39d33f 100644
 --- a/security/selinux/selinuxfs.c
 +++ b/security/selinux/selinuxfs.c
-@@ -29,5 +29,6 @@
+@@ -32,6 +32,7 @@
+ #include <linux/uaccess.h>
  #include <linux/kobject.h>
  #include <linux/ctype.h>
 +#include <linux/jump_label.h>
  
  /* selinuxfs pseudo filesystem for exporting the security policy API.
     Based on the proc code and the fs/nfsd/nfsctl.c code. */
-@@ -40,5 +40,13 @@
+@@ -43,6 +44,14 @@
  #include "objsec.h"
  #include "conditional.h"
  
@@ -22,30 +24,42 @@ diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
 +
  enum sel_inos {
  	SEL_ROOT_INO = 2,
-@@ -231,6 +239,22 @@ static int sel_open_handle_status(struct inode *inode, struct file *filp)
+ 	SEL_LOAD,	/* load policy */
+@@ -228,8 +237,33 @@ static int sel_open_handle_status(struct inode *inode, struct file *filp)
+ 
  	filp->private_data = status;
  
 +#ifdef CONFIG_KSU_SELINUX_HIDE_4_19
 +	if (static_branch_unlikely(&fake_status_initialize_key) && !READ_ONCE(fake_status))
 +		initialize_fake_status();
 +#endif
- 	return 0;
- }
- 
++	return 0;
++}
++
 +#ifdef CONFIG_KSU_SELINUX_HIDE_4_19
 +static int ksu_sel_open_handle_status(struct inode *inode, struct file *filp)
 +{
-+	if (current_uid().val >= 10000 && READ_ONCE(ksu_selinux_hide_running) &&
-+	    READ_ONCE(fake_status)) {
-+		filp->private_data = READ_ONCE(fake_status);
-+		return 0;
-+	}
-+	return sel_open_handle_status(inode, filp);
-+}
-+#endif
++	int ret;
 +
++	/*
++	 * Upstream #4128: always open the real status page first.  The stock
++	 * helper takes status_lock and initialises status_page before the
++	 * fake page may be substituted.
++	 */
++	pr_info_once("selinux_hide: status lock ordering backport (#4128)\n");
++	ret = sel_open_handle_status(inode, filp);
++	if (ret)
++		return ret;
++	if (current_uid().val >= 10000 && READ_ONCE(ksu_selinux_hide_running) &&
++	    READ_ONCE(fake_status))
++		filp->private_data = READ_ONCE(fake_status);
+ 	return 0;
+ }
++#endif
+ 
  static ssize_t sel_read_handle_status(struct file *filp, char __user *buf,
-@@ -269,6 +290,10 @@ static int sel_mmap_handle_status(struct file *filp,
+ 				      size_t count, loff_t *ppos)
+@@ -266,7 +300,11 @@ static int sel_mmap_handle_status(struct file *filp,
  }
  
  static const struct file_operations sel_handle_status_ops = {
@@ -56,7 +70,8 @@ diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
 +#endif
  	.read		= sel_read_handle_status,
  	.mmap		= sel_mmap_handle_status,
-@@ -392,4 +417,8 @@ static int sel_open_policy(struct inode *inode, struct file *filp)
+ 	.llseek		= generic_file_llseek,
+@@ -385,6 +423,10 @@ static int sel_open_policy(struct inode *inode, struct file *filp)
  	struct policy_load_memory *plm = NULL;
  	int rc;
  
@@ -65,7 +80,9 @@ diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
 +		state = &fake_state;
 +#endif
  	BUG_ON(filp->private_data);
-@@ -513,4 +542,8 @@ static ssize_t sel_write_context(struct file *file, char *buf, size_t size)
+ 
+ 	mutex_lock(&fsi->mutex);
+@@ -608,6 +650,10 @@ static ssize_t sel_write_context(struct file *file, char *buf, size_t size)
  	u32 sid, len;
  	ssize_t length;
  
@@ -74,7 +91,9 @@ diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
 +		state = &fake_state;
 +#endif
  	length = avc_has_perm(&selinux_state,
-@@ -755,4 +788,8 @@ static ssize_t sel_write_access(struct file *file, char *buf, size_t size)
+ 			      current_sid(), SECINITSID_SECURITY,
+ 			      SECCLASS_SECURITY, SECURITY__CHECK_CONTEXT, NULL);
+@@ -830,6 +876,10 @@ static ssize_t sel_write_access(struct file *file, char *buf, size_t size)
  	struct av_decision avd;
  	ssize_t length;
  
@@ -83,3 +102,5 @@ diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
 +		state = &fake_state;
 +#endif
  	length = avc_has_perm(&selinux_state,
+ 			      current_sid(), SECINITSID_SECURITY,
+ 			      SECCLASS_SECURITY, SECURITY__COMPUTE_AV, NULL);

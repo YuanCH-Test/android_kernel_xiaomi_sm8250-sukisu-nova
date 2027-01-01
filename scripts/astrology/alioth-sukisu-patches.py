@@ -30,7 +30,7 @@ sub(KSU / 'kbuild-config' / 'version.mk',
 KSU_SOURCE_SHA := $(shell git -C "$(MDIR)" rev-parse --short=8 HEAD)
 KSU_VERSION_FULL := v3.0.1-$(KSU_SOURCE_SHA)@builtin''',
     '''KSU_VERSION ?= 35203
-KSU_VERSION_FULL := v3.0.1-alioth-v7''')
+KSU_VERSION_FULL := v3.0.1-alioth-v7.1''')
 
 # 2. Missing SECctx names are common on newer ROM policies; do not spam errors.
 sub(KSU / 'selinux' / 'selinux.c',
